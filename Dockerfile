@@ -40,11 +40,13 @@ WORKDIR /app
 
 COPY --from=vendor /app /app
 COPY --from=vendor /app/vendor /opt/carlog-vendor
-COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+# Keep the entrypoint outside /app: the whole directory is replaced by the
+# ./src bind mount at runtime, which would otherwise hide the script.
+COPY docker-entrypoint.sh /usr/local/bin/carlog-entrypoint
 
 RUN rm -rf /app/vendor \
     && mkdir -p /app/vendor \
-    && chmod +x docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/carlog-entrypoint \
     && mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R 1000:1000 storage bootstrap/cache /app/vendor
 
@@ -63,4 +65,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD php -r "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"
 
-ENTRYPOINT ["/app/docker-entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/carlog-entrypoint"]
