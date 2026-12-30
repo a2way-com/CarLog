@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\CarQueryRequest;
+use App\Http\Requests\EntryRequest;
+use App\Models\Entry;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
+
+final class EntryController extends Controller
+{
+    public function index(CarQueryRequest $request): JsonResponse
+    {
+        $entries = Entry::query()
+            ->where('car_id', (int) $request->validated('car_id'))
+            ->orderByDesc('date')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (Entry $entry): array => $entry->payload())
+            ->values();
+
+        return response()->json(['entries' => $entries]);
+    }
+
+    public function store(EntryRequest $request): JsonResponse
+    {
+        $entry = Entry::query()->create([
+            ...$this->attributes($request->validated()),
+            'car_id' => (int) $request->validated('car_id'),
+        ]);
+
+        return response()->json(['entry' => $entry->payload()], 201);
+    }
+
+    public function update(EntryRequest $request, Entry $entry): JsonResponse
+    {
+        $entry->update($this->attributes($request->validated()));
+
+        return response()->json(['entry' => $entry->payload()]);
+    }
+
+    public function destroy(Entry $entry): Response
+    {
+        $entry->delete();
+
+        return response()->noContent();
+    }
+
+    /**
+     * Keep only the fields that belong to the entry's kind.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function attributes(array $validated): array
+    {
+        $kind = $validated['kind'];
+
+        $attributes = [
+            'kind' => $kind,
+            'date' => $validated['date'],
+            'odometer' => null,
+            'litres' => null,
+            'cost' => null,
+            'full_tank' => null,
+            'pressure' => null,
+            'note' => (string) ($validated['note'] ?? ''),
+        ];
+
+        if ($kind === Entry::KIND_REFUEL) {
+            $attributes['odometer'] = (int) $validated['odometer'];
+            $attributes['litres'] = (float) $validated['litres'];
+            $attributes['cost'] = (float) $validated['cost'];
+            $attributes['full_tank'] = (bool) ($validated['full_tank'] ?? true);
+        }
+
+        if (in_array($kind, [Entry::KIND_SERVICE, Entry::KIND_TYRE_CHANGE], true)) {
+            $attributes['odometer'] = isset($validated['odometer']) ? (int) $validated['odometer'] : null;
+            $attributes['cost'] = isset($validated['cost']) ? (float) $validated['cost'] : null;
+        }
+
+        if ($kind === Entry::KIND_TYRE_INFLATE) {
+            $attributes['pressure'] = isset($validated['pressure']) ? (float) $validated['pressure'] : null;
+        }
+
+        return $attributes;
+    }
+}
