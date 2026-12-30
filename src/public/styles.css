@@ -617,6 +617,11 @@ main {
     font-weight: 500;
 }
 
+.entry-side small.entry-economy {
+    color: var(--mint);
+    font-weight: 650;
+}
+
 .empty {
     margin: 0;
     padding: 26px 18px;

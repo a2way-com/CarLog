@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CarQueryRequest;
 use App\Http\Requests\EntryRequest;
 use App\Models\Entry;
+use App\Support\LogSummary;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 
@@ -16,11 +17,18 @@ final class EntryController extends Controller
             ->where('car_id', (int) $request->validated('car_id'))
             ->orderByDesc('date')
             ->orderByDesc('id')
-            ->get()
-            ->map(fn (Entry $entry): array => $entry->payload())
+            ->get();
+
+        $economy = LogSummary::fuelEconomyByEntry($entries);
+
+        $payload = $entries
+            ->map(fn (Entry $entry): array => [
+                ...$entry->payload(),
+                'km_per_litre' => $economy[$entry->id] ?? null,
+            ])
             ->values();
 
-        return response()->json(['entries' => $entries]);
+        return response()->json(['entries' => $payload]);
     }
 
     public function store(EntryRequest $request): JsonResponse

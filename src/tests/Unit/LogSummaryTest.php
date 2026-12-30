@@ -10,17 +10,23 @@ use Illuminate\Support\Collection;
  */
 function entries(array $rows): Collection
 {
-    return collect($rows)->map(fn (array $row, int $index): Entry => new Entry(array_merge([
-        'kind' => Entry::KIND_REFUEL,
-        'date' => '2026-01-01',
-        'odometer' => null,
-        'litres' => null,
-        'cost' => null,
-        'full_tank' => null,
-        'pressure' => null,
-        'note' => '',
-        'id' => $index + 1,
-    ], $row)));
+    return collect($rows)->map(function (array $row, int $index): Entry {
+        $entry = new Entry(array_merge([
+            'kind' => Entry::KIND_REFUEL,
+            'date' => '2026-01-01',
+            'odometer' => null,
+            'litres' => null,
+            'cost' => null,
+            'full_tank' => null,
+            'pressure' => null,
+            'note' => '',
+        ], $row));
+
+        // id is not fillable, so set it directly for the economy lookup.
+        $entry->id = $row['id'] ?? $index + 1;
+
+        return $entry;
+    });
 }
 
 function refuel(int $odometer, float $litres, bool $full = true, array $extra = []): array
@@ -93,6 +99,44 @@ it('ignores refuels with the same odometer and non-refuel entries', function () 
     ]);
 
     expect(LogSummary::averageKmPerLitre($entries))->toBe(14.3);
+});
+
+it('reports each full tank\'s economy since the previous full tank', function () {
+    $entries = entries([
+        refuel(1000, 40),
+        refuel(1500, 35),
+        refuel(2000, 40),
+    ]);
+
+    expect(LogSummary::fuelEconomyByEntry($entries))->toBe([
+        2 => 14.29,
+        3 => 12.5,
+    ]);
+});
+
+it('rolls partial fills into the next full-tank row economy', function () {
+    $entries = entries([
+        refuel(1000, 40),
+        refuel(1200, 10, false),
+        refuel(1300, 10, false),
+        refuel(1500, 25),
+        refuel(2000, 40),
+    ]);
+
+    expect(LogSummary::fuelEconomyByEntry($entries))->toBe([
+        4 => 11.11,
+        5 => 12.5,
+    ]);
+});
+
+it('omits rows without a completed full-tank interval', function () {
+    $entries = entries([
+        refuel(1000, 40),
+        ['kind' => Entry::KIND_SERVICE, 'odometer' => 1200, 'cost' => 500],
+        refuel(1300, 10, false),
+    ]);
+
+    expect(LogSummary::fuelEconomyByEntry($entries))->toBe([]);
 });
 
 it('summarizes totals, the current year and the latest odometer', function () {

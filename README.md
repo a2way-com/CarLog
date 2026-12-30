@@ -22,7 +22,7 @@ Every record belongs to a car (`cars`: `id` and `name`). The active car is shown
 
 There are no parts, components, documents, reminders, accounts or reports. Settings hold the currency (default `EUR`) and pressure unit (default `psi`). Tapping any entry in the history lets you edit or delete it, and the filter chips narrow the list to one record type.
 
-Fuel economy is calculated full tank to full tank: a partial fill rolls into the next full tank, and the first full tank only starts the chain. The home screen shows the latest odometer, average km/L and the cost logged this year.
+Fuel economy is calculated full tank to full tank: a partial fill rolls into the next full tank, and the first full tank only starts the chain. Each refuel row in the history shows its own interval fuel economy (km/L since the previous full tank). The home screen shows the latest odometer, average km/L and the cost logged this year.
 
 ## First run
 

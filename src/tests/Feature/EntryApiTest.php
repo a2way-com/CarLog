@@ -198,6 +198,34 @@ it('lists entries only for the requested car', function () {
         ->assertJsonPath('entries.0.car_id', $second->id);
 });
 
+it('includes interval fuel economy on refuel entries in the list', function () {
+    $car = makeCar();
+
+    $first = $this->postJson('/api/entries', [
+        'car_id' => $car->id, 'kind' => 'refuel', 'date' => '2026-12-01',
+        'odometer' => 1000, 'litres' => 40, 'cost' => 70,
+    ])->assertCreated()->json('entry.id');
+
+    $second = $this->postJson('/api/entries', [
+        'car_id' => $car->id, 'kind' => 'refuel', 'date' => '2026-12-10',
+        'odometer' => 1500, 'litres' => 35, 'cost' => 70,
+    ])->assertCreated()->json('entry.id');
+
+    $this->postJson('/api/entries', [
+        'car_id' => $car->id, 'kind' => 'service', 'date' => '2026-12-15',
+        'odometer' => 1500,
+    ])->assertCreated();
+
+    $this->getJson("/api/entries?car_id={$car->id}")
+        ->assertOk()
+        ->assertJsonCount(3, 'entries')
+        ->assertJsonPath('entries.0.km_per_litre', null)
+        ->assertJsonPath('entries.1.id', $second)
+        ->assertJsonPath('entries.1.km_per_litre', 14.29)
+        ->assertJsonPath('entries.2.id', $first)
+        ->assertJsonPath('entries.2.km_per_litre', null);
+});
+
 it('requires an existing car for new entries and car-scoped reads', function () {
     $car = makeCar();
 

@@ -331,6 +331,9 @@
             return {
                 main: entry.cost !== null && entry.cost !== undefined ? money(entry.cost) : '',
                 aux: entry.litres ? `${money(entry.cost / entry.litres)}/L` : '',
+                economy: entry.km_per_litre !== null && entry.km_per_litre !== undefined
+                    ? `${formatNumber(entry.km_per_litre, 2)} km/L`
+                    : '',
             };
         }
         if ((entry.kind === 'service' || entry.kind === 'tyre_change') && entry.cost !== null && entry.cost !== undefined) {
@@ -370,6 +373,11 @@
             }
             if (sideData.aux) {
                 side.append(el('small', '', sideData.aux));
+            }
+            if (sideData.economy) {
+                const economyEl = el('small', 'entry-economy', sideData.economy);
+                economyEl.title = 'Fuel economy since the previous refuel';
+                side.append(economyEl);
             }
 
             button.append(icon, main, side);
