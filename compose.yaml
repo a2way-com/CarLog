@@ -1,0 +1,32 @@
+services:
+  carlog:
+    build:
+      context: .
+    image: carlog:local
+    container_name: carlog
+    # Podman: map container UID 1000 to the host user so DATA_ROOT stays writable.
+    # Docker rejects keep-id; remove these two lines under Docker and make sure
+    # the mounted folder is owned by UID 1000.
+    userns_mode: "keep-id:uid=${HOST_UID:-1000},gid=${HOST_GID:-1000}"
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    ports:
+      # Loopback only. Tailscale Serve proxies to this; nothing is exposed on the LAN.
+      - "127.0.0.1:${PORT_UI:-8091}:8080"
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: "http://localhost:${PORT_UI:-8091}"
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: warning
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /data/carlog.sqlite
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: sync
+      CARLOG_DATA: /data
+    volumes:
+      - "${DATA_ROOT:-./data}:/data:z"
+      # The whole Laravel source is live-mounted; the entrypoint syncs vendor
+      # from the image's /opt/carlog-vendor copy into ./src/vendor.
+      - "./src:/app:z"
+    restart: unless-stopped
