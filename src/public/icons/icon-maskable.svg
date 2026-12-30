@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="CarLog">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#261d13"/>
+      <stop offset="1" stop-color="#120e0a"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#e38e2a"/>
+      <stop offset="1" stop-color="#ffd47e"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(51.2 51.2) scale(0.8)">
+    <circle cx="256" cy="256" r="196" fill="#1d160f"/>
+    <path d="M 126.1 351 A 150 150 0 1 1 385.9 351" fill="none" stroke="#3b2d1d" stroke-width="58" stroke-linecap="round"/>
+    <path d="M 126.1 351 A 150 150 0 1 1 385.9 351" fill="none" stroke="url(#arc)" stroke-width="38" stroke-linecap="round"/>
+    <line x1="256" y1="276" x2="338" y2="196" stroke="#fff4dd" stroke-width="18" stroke-linecap="round"/>
+    <circle cx="256" cy="276" r="26" fill="#fff4dd"/>
+    <circle cx="256" cy="276" r="10" fill="#17120d"/>
+  </g>
+</svg>
