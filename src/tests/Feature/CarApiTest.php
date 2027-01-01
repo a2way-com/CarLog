@@ -78,7 +78,16 @@ it('keeps a renamed car on its own existing entries', function () {
 
     $this->getJson("/api/entries?car_id={$other->id}")
         ->assertOk()
-        ->assertExactJson(['entries' => []]);
+        ->assertExactJson([
+            'entries' => [],
+            'meta' => [
+                'current_page' => 1,
+                'per_page' => 20,
+                'total' => 0,
+                'last_page' => 1,
+                'has_more' => false,
+            ],
+        ]);
 
     expect(Entry::query()->findOrFail($entryId)->car->name)->toBe('Family car');
 });

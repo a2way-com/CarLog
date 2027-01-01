@@ -141,6 +141,7 @@
                 </div>
                 <ol id="entries" class="entries" aria-live="polite"></ol>
                 <p id="empty" class="empty" hidden>No records yet. Use one of the four buttons above to add your first.</p>
+                <nav id="pager" class="pager" aria-label="History pages" hidden></nav>
             </section>
         </main>
     </div>

@@ -1,8 +1,9 @@
 (() => {
     'use strict';
 
-    const CACHE_KEY = 'carlog.cache.v3';
+    const CACHE_KEY = 'carlog.cache.v4';
     const ACTIVE_CAR_KEY = 'carlog.activeCarId.v1';
+    const ENTRY_PAGE_SIZE = 20;
     const DEFAULT_SETTINGS = { currency: 'EUR', pressure_unit: 'psi' };
     const DEFAULT_CAR = { id: null, name: 'My car' };
     const EMPTY_SUMMARY = {
@@ -46,6 +47,8 @@
 
     const state = {
         entries: [],
+        entriesMeta: null,
+        entriesLoading: false,
         summary: null,
         settings: { ...DEFAULT_SETTINGS },
         cars: [],
@@ -57,6 +60,8 @@
         installPrompt: null,
     };
 
+    let entriesGeneration = 0;
+
     const noticeEl = document.getElementById('notice');
     const carNameEl = document.getElementById('carName');
     const carSwitchBtn = document.getElementById('carSwitchBtn');
@@ -66,6 +71,7 @@
     const statSpentEl = document.getElementById('statSpent');
     const entriesEl = document.getElementById('entries');
     const emptyEl = document.getElementById('empty');
+    const pagerEl = document.getElementById('pager');
     const filtersEl = document.getElementById('filters');
     const refreshBtn = document.getElementById('refreshBtn');
     const installBtn = document.getElementById('installBtn');
@@ -208,6 +214,7 @@
         try {
             window.localStorage.setItem(CACHE_KEY, JSON.stringify({
                 entries: state.entries,
+                entriesMeta: state.entriesMeta,
                 summary: state.summary,
                 settings: state.settings,
                 car: state.car,
@@ -216,6 +223,54 @@
         } catch {
             // Private mode or full storage: caching is a nice-to-have only.
         }
+    }
+
+    function normalizeMeta(meta, entryCount = 0) {
+        const source = meta && typeof meta === 'object' ? meta : {};
+        const total = Number(source.total);
+
+        return {
+            current_page: Number(source.current_page) > 0 ? Number(source.current_page) : 1,
+            per_page: Number(source.per_page) > 0 ? Number(source.per_page) : ENTRY_PAGE_SIZE,
+            total: Number.isFinite(total) && total >= 0 ? total : entryCount,
+            last_page: Number(source.last_page) > 0 ? Number(source.last_page) : 1,
+            has_more: Boolean(source.has_more),
+        };
+    }
+
+    function emptyMeta() {
+        return normalizeMeta(null, 0);
+    }
+
+    function entriesUrl(carId, filter, page) {
+        const params = new URLSearchParams({
+            car_id: String(carId),
+            page: String(page),
+            per_page: String(ENTRY_PAGE_SIZE),
+        });
+        if (filter && filter !== 'all') {
+            params.set('kind', filter);
+        }
+        return `/api/entries?${params.toString()}`;
+    }
+
+    async function fetchEntriesPage(carId, filter, page) {
+        const response = await api(entriesUrl(carId, filter, page));
+        const entries = Array.isArray(response.entries) ? response.entries : [];
+        return {
+            entries,
+            meta: normalizeMeta(response.meta, entries.length),
+        };
+    }
+
+    async function fetchEntriesPageSafe(carId, filter, page) {
+        let data = await fetchEntriesPage(carId, filter, page);
+
+        if (data.entries.length === 0 && page > 1 && data.meta.last_page < page) {
+            data = await fetchEntriesPage(carId, filter, data.meta.last_page);
+        }
+
+        return data;
     }
 
     function loadCachedState() {
@@ -229,6 +284,8 @@
                 return false;
             }
             state.entries = cached.entries;
+            state.entriesMeta = normalizeMeta(cached.entriesMeta, state.entries.length);
+            state.entriesLoading = false;
             state.summary = cached.summary || null;
             state.settings = { ...DEFAULT_SETTINGS, ...(cached.settings || {}) };
             state.cars = Array.isArray(cached.cars)
@@ -267,15 +324,16 @@
         }
     }
 
-    async function fetchCarLog(carId) {
+    async function fetchCarLog(carId, filter = 'all') {
         const query = `?car_id=${encodeURIComponent(carId)}`;
-        const [entriesRes, summaryRes] = await Promise.all([
-            api(`/api/entries${query}`),
+        const [entriesPage, summaryRes] = await Promise.all([
+            fetchEntriesPage(carId, filter, 1),
             api(`/api/summary${query}`),
         ]);
 
         return {
-            entries: Array.isArray(entriesRes.entries) ? entriesRes.entries : [],
+            entries: entriesPage.entries,
+            meta: entriesPage.meta,
             summary: summaryRes.summary || null,
         };
     }
@@ -346,12 +404,8 @@
     }
 
     function renderEntries() {
-        const visible = state.filter === 'all'
-            ? state.entries
-            : state.entries.filter((entry) => entry.kind === state.filter);
-
         const fragment = document.createDocumentFragment();
-        for (const entry of visible) {
+        for (const entry of state.entries) {
             const li = document.createElement('li');
 
             const button = el('button', 'entry');
@@ -387,10 +441,128 @@
         }
 
         entriesEl.replaceChildren(fragment);
-        emptyEl.hidden = visible.length > 0;
-        emptyEl.textContent = state.entries.length === 0
+        emptyEl.hidden = state.entries.length > 0;
+        emptyEl.textContent = state.filter === 'all'
             ? 'No records yet. Use one of the four buttons above to add your first.'
             : 'No matching records for this filter.';
+        renderPager();
+    }
+
+    function paginationItems(current, last) {
+        if (last <= 7) {
+            return Array.from({ length: last }, (_, index) => index + 1);
+        }
+
+        const pages = new Set([1, last, current - 1, current, current + 1]);
+        if (current <= 3) {
+            pages.add(2);
+            pages.add(3);
+            pages.add(4);
+        }
+        if (current >= last - 2) {
+            pages.add(last - 3);
+            pages.add(last - 2);
+            pages.add(last - 1);
+        }
+
+        const sorted = [...pages].filter((page) => page >= 1 && page <= last).sort((a, b) => a - b);
+        const items = [];
+        let previous = 0;
+        for (const page of sorted) {
+            if (page - previous > 1) {
+                items.push('…');
+            }
+            items.push(page);
+            previous = page;
+        }
+        return items;
+    }
+
+    function renderPager() {
+        const meta = state.entriesMeta;
+        const last = meta ? meta.last_page : 1;
+        const current = meta ? meta.current_page : 1;
+        const total = meta ? meta.total : 0;
+
+        if (!meta || total === 0 || last <= 1) {
+            pagerEl.hidden = true;
+            pagerEl.replaceChildren();
+            return;
+        }
+
+        pagerEl.hidden = false;
+        const fragment = document.createDocumentFragment();
+
+        const addButton = (text, targetPage, label, options = {}) => {
+            const button = el('button', options.arrow ? 'page-btn page-arrow' : 'page-btn', text);
+            button.type = 'button';
+            button.setAttribute('aria-label', label);
+            button.disabled = Boolean(options.disabled) || state.entriesLoading;
+            if (options.current) {
+                button.setAttribute('aria-current', 'page');
+            }
+            button.addEventListener('click', () => {
+                if (targetPage !== current) {
+                    goToPage(targetPage);
+                }
+            });
+            fragment.append(button);
+        };
+
+        addButton('‹', current - 1, 'Previous page', { arrow: true, disabled: current <= 1 });
+
+        for (const item of paginationItems(current, last)) {
+            if (item === '…') {
+                const ellipsis = el('span', 'page-ellipsis', '…');
+                ellipsis.setAttribute('aria-hidden', 'true');
+                fragment.append(ellipsis);
+                continue;
+            }
+            addButton(String(item), item, `Page ${item}`, { current: item === current });
+        }
+
+        addButton('›', current + 1, 'Next page', { arrow: true, disabled: current >= last });
+
+        pagerEl.replaceChildren(fragment);
+    }
+
+    async function goToPage(page) {
+        if (state.entriesLoading || !state.car || state.car.id === null) {
+            return;
+        }
+        const meta = state.entriesMeta;
+        if (!meta || page < 1 || page > meta.last_page || page === meta.current_page) {
+            return;
+        }
+
+        const generation = ++entriesGeneration;
+        state.entriesLoading = true;
+        renderPager();
+
+        try {
+            const data = await fetchEntriesPageSafe(state.car.id, state.filter, page);
+            if (generation !== entriesGeneration) {
+                return;
+            }
+            state.entries = data.entries;
+            state.entriesMeta = data.meta;
+            cacheState();
+            renderEntries();
+
+            const heading = document.getElementById('history-title');
+            if (heading && typeof heading.scrollIntoView === 'function') {
+                heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        } catch (error) {
+            if (generation === entriesGeneration) {
+                showNotice('error', error.message);
+            }
+        } finally {
+            if (generation === entriesGeneration) {
+                state.entriesLoading = false;
+                renderPager();
+            }
+        }
     }
 
     function renderAll() {
@@ -398,7 +570,10 @@
         renderEntries();
     }
 
-    async function refresh({ quiet = false } = {}) {
+    async function refresh({ quiet = false, page = null } = {}) {
+        const generation = ++entriesGeneration;
+        state.entriesLoading = false;
+
         try {
             const carsRes = await api('/api/cars');
             const cars = Array.isArray(carsRes.cars) ? carsRes.cars : [];
@@ -409,15 +584,24 @@
                 throw new Error('No cars available.');
             }
 
+            const requestedPage = page !== null
+                ? page
+                : (state.entriesMeta ? state.entriesMeta.current_page : 1);
+
             const [entriesRes, summaryRes, settingsRes] = await Promise.all([
-                api(`/api/entries?car_id=${encodeURIComponent(active.id)}`),
+                fetchEntriesPageSafe(active.id, state.filter, requestedPage),
                 api(`/api/summary?car_id=${encodeURIComponent(active.id)}`),
                 api('/api/settings'),
             ]);
 
+            if (generation !== entriesGeneration) {
+                return;
+            }
+
             state.cars = cars;
             state.car = { ...DEFAULT_CAR, ...active };
-            state.entries = Array.isArray(entriesRes.entries) ? entriesRes.entries : [];
+            state.entries = entriesRes.entries;
+            state.entriesMeta = entriesRes.meta;
             state.summary = summaryRes.summary || null;
             state.settings = { ...DEFAULT_SETTINGS, ...(settingsRes.settings || {}) };
             rememberActiveCar(state.car.id);
@@ -429,6 +613,9 @@
                 hideNotice();
             }
         } catch (error) {
+            if (generation !== entriesGeneration) {
+                return;
+            }
             if (loadCachedState()) {
                 renderAll();
                 showNotice('info', navigator.onLine
@@ -706,11 +893,14 @@
         setCarsBusy(true);
 
         try {
-            const data = await fetchCarLog(target.id);
+            const data = await fetchCarLog(target.id, 'all');
+            entriesGeneration++;
+            state.entriesLoading = false;
             state.car = { ...DEFAULT_CAR, ...target };
             state.entries = data.entries;
+            state.entriesMeta = data.meta;
             state.summary = data.summary;
-            setFilter('all');
+            markFilter('all');
             rememberActiveCar(state.car.id);
             cacheState();
             renderAll();
@@ -762,11 +952,46 @@
         }
     });
 
-    function setFilter(filter) {
+    function markFilter(filter) {
         state.filter = filter;
         filtersEl.querySelectorAll('.chip').forEach((chip) => {
             chip.setAttribute('aria-pressed', chip.dataset.filter === filter ? 'true' : 'false');
         });
+    }
+
+    async function changeFilter(filter) {
+        if (filter === state.filter) {
+            renderEntries();
+            return;
+        }
+
+        const previous = state.filter;
+        markFilter(filter);
+
+        if (!state.car || state.car.id === null) {
+            renderEntries();
+            return;
+        }
+
+        const generation = ++entriesGeneration;
+        state.entriesLoading = false;
+
+        try {
+            const data = await fetchEntriesPageSafe(state.car.id, filter, 1);
+            if (generation !== entriesGeneration) {
+                return;
+            }
+            state.entries = data.entries;
+            state.entriesMeta = data.meta;
+            cacheState();
+            renderEntries();
+        } catch (error) {
+            if (generation === entriesGeneration) {
+                markFilter(previous);
+                renderEntries();
+                showNotice('error', error.message);
+            }
+        }
     }
 
     filtersEl.addEventListener('click', (event) => {
@@ -774,8 +999,7 @@
         if (!chip) {
             return;
         }
-        setFilter(chip.dataset.filter);
-        renderEntries();
+        changeFilter(chip.dataset.filter);
     });
 
     entryForm.addEventListener('submit', async (event) => {
@@ -799,7 +1023,7 @@
             }
             entryDialog.close();
             showNotice('success', wasEditing ? 'Record updated.' : 'Record saved.', { flash: true });
-            await refresh({ quiet: true });
+            await refresh({ quiet: true, page: wasEditing ? null : 1 });
         } catch (error) {
             entryErrorEl.textContent = error.message;
             entryErrorEl.hidden = false;
@@ -866,8 +1090,11 @@
             state.cars = [...state.cars, newCar];
             state.car = newCar;
             state.entries = [];
+            state.entriesMeta = emptyMeta();
+            state.entriesLoading = false;
+            entriesGeneration++;
             state.summary = { ...EMPTY_SUMMARY };
-            setFilter('all');
+            markFilter('all');
             rememberActiveCar(newCar.id);
             cacheState();
             renderAll();

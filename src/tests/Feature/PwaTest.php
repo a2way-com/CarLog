@@ -15,6 +15,7 @@ it('serves the app shell without setting cookies', function () {
         ->assertSee('id="newCarName"', false)
         ->assertSee('id="carDialog"', false)
         ->assertSee('id="entryCarName"', false)
+        ->assertSee('id="pager"', false)
         ->assertSee('id="entryDialog"', false)
         ->assertSee('src="/app.js"', false);
 

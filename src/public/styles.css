@@ -632,6 +632,60 @@ main {
     border-radius: 18px;
 }
 
+.pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.page-btn {
+    min-width: 42px;
+    min-height: 42px;
+    padding: 0 11px;
+    display: inline-grid;
+    place-items: center;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    font-size: 0.86rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.page-btn:hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--line-strong);
+}
+
+.page-btn[aria-current="page"] {
+    color: var(--amber-ink);
+    background: var(--amber);
+    border-color: var(--amber);
+}
+
+.page-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.page-btn.page-arrow {
+    font-size: 1.15rem;
+    line-height: 1;
+}
+
+.page-ellipsis {
+    min-width: 20px;
+    text-align: center;
+    color: var(--faint);
+    font-weight: 650;
+}
+
 dialog.sheet {
     position: fixed;
     inset: auto 0 0 0;

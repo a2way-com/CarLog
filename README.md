@@ -22,7 +22,7 @@ Every record belongs to a car (`cars`: `id` and `name`). The active car is shown
 
 There are no parts, components, documents, reminders, accounts or reports. Settings hold the currency (default `EUR`) and pressure unit (default `psi`). Tapping any entry in the history lets you edit or delete it, and the filter chips narrow the list to one record type.
 
-Fuel economy is calculated full tank to full tank: a partial fill rolls into the next full tank, and the first full tank only starts the chain. Each refuel row in the history shows its own interval fuel economy (km/L since the previous full tank). The home screen shows the latest odometer, average km/L and the cost logged this year.
+Fuel economy is calculated full tank to full tank: a partial fill rolls into the next full tank, and the first full tank only starts the chain. Each refuel row in the history shows its own interval fuel economy (km/L since the previous full tank). The history shows 20 entries per numbered page. The home screen shows the latest odometer, average km/L and the cost logged this year.
 
 ## First run
 
@@ -97,7 +97,7 @@ Entries and summary are scoped to `car_id`; settings are shared by every car.
 | `GET` | `/api/cars` | All cars in id order (creates the default `My car` when none exist). |
 | `POST` | `/api/cars` | Add a car (`name`, up to 60 characters). |
 | `PUT` | `/api/cars/{id}` | Rename a car (`name`, up to 60 characters). |
-| `GET` | `/api/entries?car_id={id}` | Entries for that car, newest first (`date` descending, then `id`); each carries `car_id`. |
+| `GET` | `/api/entries?car_id={id}` | Paginated entries for that car, newest first (`date` descending, then `id`); each carries `car_id`. Supports `page` (default 1), `per_page` (default 20, max 100) and optional `kind` filter. |
 | `POST` | `/api/entries` | Create an entry for `car_id` (`kind` is `refuel`, `service`, `tyre_change` or `tyre_inflate`). |
 | `PUT` | `/api/entries/{id}` | Replace an entry (its car does not change). |
 | `DELETE` | `/api/entries/{id}` | Delete an entry. |
@@ -105,7 +105,7 @@ Entries and summary are scoped to `car_id`; settings are shared by every car.
 | `GET` | `/api/settings` | Currency and pressure unit (global). |
 | `PUT` | `/api/settings` | Save currency and pressure unit. |
 
-Invalid payloads return `422` with Laravel's `message` and `errors` fields; a missing or unknown `car_id` is rejected the same way.
+`GET /api/entries` returns `{ "entries": [...], "meta": { "current_page", "per_page", "total", "last_page", "has_more" } }`; each entry also includes `km_per_litre`, computed against the car's full refuel history and `null` when there is no completed full-tank interval. Invalid payloads and query parameters return `422` with Laravel's `message` and `errors` fields; a missing or unknown `car_id` is rejected the same way.
 
 ## Security
 

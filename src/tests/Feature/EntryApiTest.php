@@ -13,7 +13,16 @@ it('starts with an empty log, default car, settings and zero summary', function 
 
     $this->getJson("/api/entries?car_id={$carId}")
         ->assertOk()
-        ->assertExactJson(['entries' => []]);
+        ->assertExactJson([
+            'entries' => [],
+            'meta' => [
+                'current_page' => 1,
+                'per_page' => 20,
+                'total' => 0,
+                'last_page' => 1,
+                'has_more' => false,
+            ],
+        ]);
 
     $this->getJson('/api/settings')
         ->assertOk()
@@ -168,8 +177,143 @@ it('lists entries newest first by date and then id', function () {
         ->assertJsonCount(3, 'entries')
         ->assertJsonPath('entries.0.id', $newest)
         ->assertJsonPath('entries.1.id', $newer)
-        ->assertJsonPath('entries.2.id', $older);
+        ->assertJsonPath('entries.2.id', $older)
+        ->assertJsonPath('meta', [
+            'current_page' => 1,
+            'per_page' => 20,
+            'total' => 3,
+            'last_page' => 1,
+            'has_more' => false,
+        ]);
 });
+
+it('paginates entries newest first with a default page size of 20', function () {
+    $car = makeCar();
+
+    for ($i = 1; $i <= 25; $i++) {
+        Entry::query()->create([
+            'car_id' => $car->id,
+            'kind' => 'service',
+            'date' => sprintf('2026-01-%02d', $i),
+            'note' => "Entry {$i}",
+        ]);
+    }
+
+    $this->getJson("/api/entries?car_id={$car->id}")
+        ->assertOk()
+        ->assertJsonCount(20, 'entries')
+        ->assertJsonPath('entries.0.note', 'Entry 25')
+        ->assertJsonPath('entries.19.note', 'Entry 6')
+        ->assertJsonPath('meta', [
+            'current_page' => 1,
+            'per_page' => 20,
+            'total' => 25,
+            'last_page' => 2,
+            'has_more' => true,
+        ]);
+
+    $this->getJson("/api/entries?car_id={$car->id}&page=2")
+        ->assertOk()
+        ->assertJsonCount(5, 'entries')
+        ->assertJsonPath('entries.0.note', 'Entry 5')
+        ->assertJsonPath('entries.4.note', 'Entry 1')
+        ->assertJsonPath('meta.current_page', 2)
+        ->assertJsonPath('meta.last_page', 2)
+        ->assertJsonPath('meta.has_more', false);
+});
+
+it('filters and paginates entries by kind', function () {
+    $car = makeCar();
+
+    for ($i = 1; $i <= 12; $i++) {
+        Entry::query()->create([
+            'car_id' => $car->id,
+            'kind' => 'refuel',
+            'date' => sprintf('2026-02-%02d', $i),
+            'odometer' => 1000 + $i * 100,
+            'litres' => 10,
+            'cost' => 20,
+            'full_tank' => true,
+        ]);
+    }
+
+    for ($i = 1; $i <= 13; $i++) {
+        Entry::query()->create([
+            'car_id' => $car->id,
+            'kind' => 'service',
+            'date' => sprintf('2026-02-%02d', $i),
+            'note' => "Service {$i}",
+        ]);
+    }
+
+    $this->getJson("/api/entries?car_id={$car->id}&kind=refuel&per_page=5&page=3")
+        ->assertOk()
+        ->assertJsonCount(2, 'entries')
+        ->assertJsonPath('entries.0.kind', 'refuel')
+        ->assertJsonPath('entries.1.kind', 'refuel')
+        ->assertJsonPath('meta', [
+            'current_page' => 3,
+            'per_page' => 5,
+            'total' => 12,
+            'last_page' => 3,
+            'has_more' => false,
+        ]);
+
+    $this->getJson("/api/entries?car_id={$car->id}&kind=service&per_page=10")
+        ->assertOk()
+        ->assertJsonCount(10, 'entries')
+        ->assertJsonPath('entries.0.kind', 'service')
+        ->assertJsonPath('meta.total', 13)
+        ->assertJsonPath('meta.last_page', 2)
+        ->assertJsonPath('meta.has_more', true);
+});
+
+it('keeps interval economy when refuels are paginated', function () {
+    $car = makeCar();
+
+    foreach ([[1000, 40], [1500, 35], [2000, 40]] as [$odometer, $litres]) {
+        $this->postJson('/api/entries', [
+            'car_id' => $car->id,
+            'kind' => 'refuel',
+            'date' => '2026-12-01',
+            'odometer' => $odometer,
+            'litres' => $litres,
+            'cost' => 70,
+        ])->assertCreated();
+    }
+
+    $this->getJson("/api/entries?car_id={$car->id}&per_page=1&page=1")
+        ->assertOk()
+        ->assertJsonCount(1, 'entries')
+        ->assertJsonPath('entries.0.odometer', 2000)
+        ->assertJsonPath('entries.0.km_per_litre', 12.5)
+        ->assertJsonPath('meta.has_more', true);
+
+    $this->getJson("/api/entries?car_id={$car->id}&per_page=1&page=2")
+        ->assertOk()
+        ->assertJsonPath('entries.0.odometer', 1500)
+        ->assertJsonPath('entries.0.km_per_litre', 14.29);
+
+    $this->getJson("/api/entries?car_id={$car->id}&per_page=1&page=3")
+        ->assertOk()
+        ->assertJsonPath('entries.0.odometer', 1000)
+        ->assertJsonPath('entries.0.km_per_litre', null)
+        ->assertJsonPath('meta.has_more', false);
+});
+
+it('rejects invalid list pagination and filter parameters', function (array $query, array $fields) {
+    $car = makeCar();
+
+    $this->getJson('/api/entries?'.http_build_query(array_merge(['car_id' => $car->id], $query)))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors($fields);
+})->with([
+    'page zero' => [['page' => 0], ['page']],
+    'page not an integer' => [['page' => 'abc'], ['page']],
+    'per page zero' => [['per_page' => 0], ['per_page']],
+    'per page too large' => [['per_page' => 101], ['per_page']],
+    'unknown kind' => [['kind' => 'wash'], ['kind']],
+]);
 
 it('lists entries only for the requested car', function () {
     $first = makeCar('Blue hatchback');
@@ -301,7 +445,16 @@ it('deletes an entry and answers 404 for missing ones', function () {
 
     $this->getJson("/api/entries?car_id={$car->id}")
         ->assertOk()
-        ->assertExactJson(['entries' => []]);
+        ->assertExactJson([
+            'entries' => [],
+            'meta' => [
+                'current_page' => 1,
+                'per_page' => 20,
+                'total' => 0,
+                'last_page' => 1,
+                'has_more' => false,
+            ],
+        ]);
 
     $this->deleteJson("/api/entries/{$id}")->assertNotFound()->assertJsonStructure(['message']);
     $this->putJson('/api/entries/999999', [

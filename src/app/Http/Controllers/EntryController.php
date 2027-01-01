@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\CarQueryRequest;
+use App\Http\Requests\EntryListRequest;
 use App\Http\Requests\EntryRequest;
 use App\Models\Entry;
 use App\Support\LogSummary;
@@ -11,15 +11,38 @@ use Illuminate\Http\Response;
 
 final class EntryController extends Controller
 {
-    public function index(CarQueryRequest $request): JsonResponse
+    private const DEFAULT_PER_PAGE = 20;
+
+    public function index(EntryListRequest $request): JsonResponse
     {
-        $entries = Entry::query()
-            ->where('car_id', (int) $request->validated('car_id'))
+        $carId = (int) $request->validated('car_id');
+        $kind = $request->validated('kind');
+        $perPage = (int) ($request->validated('per_page') ?? self::DEFAULT_PER_PAGE);
+        $page = (int) ($request->validated('page') ?? 1);
+
+        $query = Entry::query()->where('car_id', $carId);
+
+        if ($kind !== null) {
+            $query->where('kind', $kind);
+        }
+
+        $total = (clone $query)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+
+        $entries = $query
             ->orderByDesc('date')
             ->orderByDesc('id')
+            ->forPage($page, $perPage)
             ->get();
 
-        $economy = LogSummary::fuelEconomyByEntry($entries);
+        // Economy is calculated against the car's whole refuel history, so a
+        // page of entries does not change the interval values it displays.
+        $refuels = Entry::query()
+            ->where('car_id', $carId)
+            ->where('kind', Entry::KIND_REFUEL)
+            ->get();
+
+        $economy = LogSummary::fuelEconomyByEntry($refuels);
 
         $payload = $entries
             ->map(fn (Entry $entry): array => [
@@ -28,7 +51,16 @@ final class EntryController extends Controller
             ])
             ->values();
 
-        return response()->json(['entries' => $payload]);
+        return response()->json([
+            'entries' => $payload,
+            'meta' => [
+                'current_page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => $lastPage,
+                'has_more' => $page < $lastPage,
+            ],
+        ]);
     }
 
     public function store(EntryRequest $request): JsonResponse
