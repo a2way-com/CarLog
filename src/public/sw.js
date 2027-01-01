@@ -1,4 +1,4 @@
-const CACHE = 'carlog-shell-v7';
+const CACHE = 'carlog-shell-v8';
 
 const SHELL = [
     '/',

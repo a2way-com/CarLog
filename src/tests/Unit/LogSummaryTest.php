@@ -101,7 +101,7 @@ it('ignores refuels with the same odometer and non-refuel entries', function () 
     expect(LogSummary::averageKmPerLitre($entries))->toBe(14.3);
 });
 
-it('reports each full tank\'s economy since the previous full tank', function () {
+it('reports each full tank\'s economy, keyed by the refuel that started it', function () {
     $entries = entries([
         refuel(1000, 40),
         refuel(1500, 35),
@@ -109,8 +109,8 @@ it('reports each full tank\'s economy since the previous full tank', function ()
     ]);
 
     expect(LogSummary::fuelEconomyByEntry($entries))->toBe([
-        2 => 14.29,
-        3 => 12.5,
+        1 => 14.29,
+        2 => 12.5,
     ]);
 });
 
@@ -124,8 +124,8 @@ it('rolls partial fills into the next full-tank row economy', function () {
     ]);
 
     expect(LogSummary::fuelEconomyByEntry($entries))->toBe([
-        4 => 11.11,
-        5 => 12.5,
+        1 => 11.11,
+        4 => 12.5,
     ]);
 });
 

@@ -69,9 +69,10 @@ final class LogSummary
     }
 
     /**
-     * Economy since the previous full tank for each full-tank refuel, in km/L,
-     * keyed by entry id. Partial fills roll into the next full tank; the first
-     * full tank in the chain has no interval and is omitted.
+     * Economy achieved by each full tank, in km/L, keyed by the refuel that
+     * started the tank. The figure becomes known when the next full tank closes
+     * the interval, and partial fills roll into that closing fill. The latest
+     * full tank therefore has no value until it is followed by another full refill.
      *
      * @param  Collection<int, Entry>  $entries
      * @return array<int, float>
@@ -81,8 +82,8 @@ final class LogSummary
         $economy = [];
 
         foreach (self::intervals($entries) as $interval) {
-            if ($interval['litres'] > 0 && $interval['entry']->id !== null) {
-                $economy[$interval['entry']->id] = round($interval['distance'] / $interval['litres'], 2);
+            if ($interval['litres'] > 0 && $interval['start']->id !== null) {
+                $economy[$interval['start']->id] = round($interval['distance'] / $interval['litres'], 2);
             }
         }
 
@@ -93,7 +94,7 @@ final class LogSummary
      * Completed full-tank-to-full-tank intervals in odometer order.
      *
      * @param  Collection<int, Entry>  $entries
-     * @return list<array{entry: Entry, distance: int, litres: float}>
+     * @return list<array{start: Entry, end: Entry, distance: int, litres: float}>
      */
     private static function intervals(Collection $entries): array
     {
@@ -109,7 +110,7 @@ final class LogSummary
             ->values();
 
         $intervals = [];
-        $lastFullOdometer = null;
+        $lastFullEntry = null;
         $litresSinceFull = 0.0;
 
         foreach ($refuels as $refuel) {
@@ -119,15 +120,16 @@ final class LogSummary
                 continue;
             }
 
-            if ($lastFullOdometer !== null && $refuel->odometer > $lastFullOdometer) {
+            if ($lastFullEntry !== null && $refuel->odometer > $lastFullEntry->odometer) {
                 $intervals[] = [
-                    'entry' => $refuel,
-                    'distance' => $refuel->odometer - $lastFullOdometer,
+                    'start' => $lastFullEntry,
+                    'end' => $refuel,
+                    'distance' => $refuel->odometer - $lastFullEntry->odometer,
                     'litres' => $litresSinceFull,
                 ];
             }
 
-            $lastFullOdometer = $refuel->odometer;
+            $lastFullEntry = $refuel;
             $litresSinceFull = 0.0;
         }
 

@@ -286,18 +286,18 @@ it('keeps interval economy when refuels are paginated', function () {
         ->assertOk()
         ->assertJsonCount(1, 'entries')
         ->assertJsonPath('entries.0.odometer', 2000)
-        ->assertJsonPath('entries.0.km_per_litre', 12.5)
+        ->assertJsonPath('entries.0.km_per_litre', null)
         ->assertJsonPath('meta.has_more', true);
 
     $this->getJson("/api/entries?car_id={$car->id}&per_page=1&page=2")
         ->assertOk()
         ->assertJsonPath('entries.0.odometer', 1500)
-        ->assertJsonPath('entries.0.km_per_litre', 14.29);
+        ->assertJsonPath('entries.0.km_per_litre', 12.5);
 
     $this->getJson("/api/entries?car_id={$car->id}&per_page=1&page=3")
         ->assertOk()
         ->assertJsonPath('entries.0.odometer', 1000)
-        ->assertJsonPath('entries.0.km_per_litre', null)
+        ->assertJsonPath('entries.0.km_per_litre', 14.29)
         ->assertJsonPath('meta.has_more', false);
 });
 
@@ -365,9 +365,9 @@ it('includes interval fuel economy on refuel entries in the list', function () {
         ->assertJsonCount(3, 'entries')
         ->assertJsonPath('entries.0.km_per_litre', null)
         ->assertJsonPath('entries.1.id', $second)
-        ->assertJsonPath('entries.1.km_per_litre', 14.29)
+        ->assertJsonPath('entries.1.km_per_litre', null)
         ->assertJsonPath('entries.2.id', $first)
-        ->assertJsonPath('entries.2.km_per_litre', null);
+        ->assertJsonPath('entries.2.km_per_litre', 14.29);
 });
 
 it('requires an existing car for new entries and car-scoped reads', function () {

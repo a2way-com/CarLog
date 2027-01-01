@@ -430,7 +430,7 @@
             }
             if (sideData.economy) {
                 const economyEl = el('small', 'entry-economy', sideData.economy);
-                economyEl.title = 'Fuel economy since the previous refuel';
+                economyEl.title = 'Fuel economy for this tank (until the next refuel)';
                 side.append(economyEl);
             }
 

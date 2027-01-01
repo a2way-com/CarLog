@@ -22,7 +22,7 @@ Every record belongs to a car (`cars`: `id` and `name`). The active car is shown
 
 There are no parts, components, documents, reminders, accounts or reports. Settings hold the currency (default `EUR`) and pressure unit (default `psi`). Tapping any entry in the history lets you edit or delete it, and the filter chips narrow the list to one record type.
 
-Fuel economy is calculated full tank to full tank: a partial fill rolls into the next full tank, and the first full tank only starts the chain. Each refuel row in the history shows its own interval fuel economy (km/L since the previous full tank). The history shows 20 entries per numbered page. The home screen shows the latest odometer, average km/L and the cost logged this year.
+Fuel economy is calculated full tank to full tank: a partial fill rolls into the next full tank, and the first full tank only starts the chain. Each refuel row in the history shows the fuel economy achieved by the tank filled there, keyed by the refill that started it — so a tank's figure appears on that row once the next full refill closes the interval, and the latest full tank has no figure until it is followed by another full refill. The history shows 20 entries per numbered page. The home screen shows the latest odometer, average km/L and the cost logged this year.
 
 ## First run
 
@@ -105,7 +105,7 @@ Entries and summary are scoped to `car_id`; settings are shared by every car.
 | `GET` | `/api/settings` | Currency and pressure unit (global). |
 | `PUT` | `/api/settings` | Save currency and pressure unit. |
 
-`GET /api/entries` returns `{ "entries": [...], "meta": { "current_page", "per_page", "total", "last_page", "has_more" } }`; each entry also includes `km_per_litre`, computed against the car's full refuel history and `null` when there is no completed full-tank interval. Invalid payloads and query parameters return `422` with Laravel's `message` and `errors` fields; a missing or unknown `car_id` is rejected the same way.
+`GET /api/entries` returns `{ "entries": [...], "meta": { "current_page", "per_page", "total", "last_page", "has_more" } }`; each entry also includes `km_per_litre`, keyed by the refill that started the tank (computed against the car's full refuel history; `null` until the next full refill closes the interval). Invalid payloads and query parameters return `422` with Laravel's `message` and `errors` fields; a missing or unknown `car_id` is rejected the same way.
 
 ## Security
 
